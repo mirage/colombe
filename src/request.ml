@@ -226,9 +226,11 @@ module Decoder = struct
   let recipient ?relax decoder =
     let raw_eol, off, len = peek_while_eol ?relax decoder in
     let v = without_eol (raw_eol, off, len) in
-    let forward_path = Forward_path.Decoder.of_string v in
-    decoder.pos <- decoder.pos + len ;
-    return (`Recipient forward_path) decoder
+    try
+      let forward_path = Forward_path.Decoder.of_string v in
+      decoder.pos <- decoder.pos + len ;
+      return (`Recipient forward_path) decoder
+    with _exn -> fail decoder (`Invalid_forward_path v)
 
   let help ?relax decoder =
     match peek_char decoder with
