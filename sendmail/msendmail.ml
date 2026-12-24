@@ -61,7 +61,10 @@ let rec rd flow buf off len =
 let tcp =
   let open Miou_scheduler in
   let rd flow buf off len = inj (rd flow buf off len) in
-  let wr flow str off len = inj (Mnet.TCP.write flow.fd str ~off ~len) in
+  let wr flow str off len =
+    try Mnet.TCP.write flow.fd str ~off ~len
+    with Mnet.TCP.Closed_by_peer | Mnet.TCP.Connection_refused -> () in
+  let wr flow str off len = inj (wr flow str off len) in
   { Colombe.Sigs.rd; wr }
 
 let tls =
