@@ -13,7 +13,8 @@ let equal a b =
   | Extension (ka, va), Extension (kb, vb) ->
       String.equal ka kb && String.equal va vb
   | Domain a, Domain b -> (
-      try List.for_all2 String.equal a b with _ -> false)
+      let fn a b = String.(equal (lowercase_ascii a) (lowercase_ascii b)) in
+      try List.for_all2 fn a b with _ -> false)
   | _, _ -> false
 
 let error_msgf fmt = Format.kasprintf (fun err -> Error (`Msg err)) fmt
