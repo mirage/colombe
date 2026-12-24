@@ -678,26 +678,20 @@ let m_transaction ctx ~has_8bit_mime sender recipients =
         send ctx Value.Rcpt_to (x, []) >>= fun () ->
         recv ctx Value.Code >>= function
         | 250, _txts -> go r
-        | 450, _txts ->
-            properly_quit_and_fail ctx (`Temporary_failure `Mailbox_unavailable)
-        | 451, _txts ->
-            properly_quit_and_fail ctx (`Temporary_failure `Error_processing)
-        | 452, _txts ->
-            properly_quit_and_fail ctx (`Temporary_failure `Action_ignored)
+        | 450, _txts -> fail (`Temporary_failure `Mailbox_unavailable)
+        | 451, _txts -> fail (`Temporary_failure `Error_processing)
+        | 452, _txts -> fail (`Temporary_failure `Action_ignored)
         | 455, _txts ->
-            properly_quit_and_fail ctx
-              (`Temporary_failure `Unable_to_accomodate_parameters)
+            fail (`Temporary_failure `Unable_to_accomodate_parameters)
         | code, txts ->
             fail (`Protocol (`Value (`Unexpected_response (code, txts))))
       end in
   match code with
   | 250 -> go recipients
-  | 451 -> properly_quit_and_fail ctx (`Temporary_failure `Error_processing)
-  | 452 -> properly_quit_and_fail ctx (`Temporary_failure `Action_ignored)
-  | 455 ->
-      properly_quit_and_fail ctx
-        (`Temporary_failure `Unable_to_accomodate_parameters)
-  | 530 -> properly_quit_and_fail ctx `Authentication_required
+  | 451 -> fail (`Temporary_failure `Error_processing)
+  | 452 -> fail (`Temporary_failure `Action_ignored)
+  | 455 -> fail (`Temporary_failure `Unable_to_accomodate_parameters)
+  | 530 -> fail `Authentication_required
   | code -> fail (`Protocol (`Value (`Unexpected_response (code, txts))))
 
 let m_dot ctx =
