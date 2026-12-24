@@ -83,8 +83,9 @@ let string str decoder =
     decoder.pos + !idx < end_of_input decoder
     && !idx < len
     && Char.equal
-         (Bytes.unsafe_get decoder.buffer (decoder.pos + !idx))
-         (String.unsafe_get str !idx)
+         (Char.uppercase_ascii
+            (Bytes.unsafe_get decoder.buffer (decoder.pos + !idx)))
+         (Char.uppercase_ascii (String.unsafe_get str !idx))
   do
     incr idx
   done ;
