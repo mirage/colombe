@@ -38,6 +38,9 @@ type error =
 
 val pp_error : error Fmt.t
 
+val dot :
+  's impl -> (string * int * int, 's) stream -> (string * int * int, 's) stream
+
 val sendmail :
   's impl ->
   ('flow, 's) rdwr ->
