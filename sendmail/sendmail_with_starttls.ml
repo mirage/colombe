@@ -734,22 +734,15 @@ let run : type s flow.
     | Error err -> return (Error err : ('a, 'err) result) in
   go m
 
-let _dot = "."
-let is_dot buf off len = len >= 1 && buf.[off] = '.'
-
 let body ({ bind; return } as state) rdwr flow ctx mail =
   let ( >>= ) = bind in
+  let mail = Sendmail.dot state mail in
 
   match ctx.Context_with_tls.tls with
   | None ->
       let rec go = function
         | Some (_, _, 0) -> mail () >>= go
-        | Some (buf, off, len) ->
-            if is_dot buf off len
-            then
-              rdwr.wr flow _dot 0 1 >>= fun () ->
-              rdwr.wr flow buf off len >>= mail >>= go
-            else rdwr.wr flow buf off len >>= mail >>= go
+        | Some (buf, off, len) -> rdwr.wr flow buf off len >>= mail >>= go
         | None -> return (Ok ()) in
       mail () >>= go
   | Some tls ->
@@ -759,8 +752,7 @@ let body ({ bind; return } as state) rdwr flow ctx mail =
         | Some (_, _, 0) -> go ()
         | Some (buf, off, len) -> begin
             let raw = String.sub buf off len in
-            let raw = if is_dot buf off len then [ _dot; raw ] else [ raw ] in
-            let { Flow.run = run' } = StartTLS.writev tls raw in
+            let { Flow.run = run' } = StartTLS.writev tls [ raw ] in
             let m =
               ( run' @@ function
                 | Ok () -> Return (Ok ())

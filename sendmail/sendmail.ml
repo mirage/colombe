@@ -346,6 +346,37 @@ let m1 ctx =
   | 452 -> properly_quit_and_fail ctx (`Temporary_failure `Action_ignored)
   | code -> fail (`Protocol (`Unexpected_response (code, txts)))
 
+let dot { bind; return } mail =
+  let bol = ref true in
+  let escape buf off len =
+    let stop = off + len in
+    let rec go res start pos =
+      if pos >= stop
+      then (res, start)
+      else if !bol && buf.[pos] = '.'
+      then begin
+        let res =
+          match res with Some res -> res | None -> Buffer.create (len + 64)
+        in
+        Buffer.add_substring res buf start (pos - start) ;
+        Buffer.add_char res '.' ;
+        bol := false ;
+        go (Some res) pos (pos + 1)
+      end
+      else begin
+        bol := buf.[pos] = '\n' ;
+        go res start (pos + 1)
+      end in
+    match go None off off with
+    | None, _ -> (buf, off, len)
+    | Some res, off ->
+        Buffer.add_substring res buf off (stop - off) ;
+        (Buffer.contents res, 0, Buffer.length res) in
+  fun () ->
+    bind (mail ()) @@ function
+    | None -> return None
+    | Some (buf, off, len) -> return (Some (escape buf off len))
+
 let sendmail ({ bind; return } as impl) rdwr flow context ?authentication
     ~domain sender recipients mail =
   let ( >>- ) = bind in
@@ -355,13 +386,9 @@ let sendmail ({ bind; return } as impl) rdwr flow context ?authentication
   let m0 = m0 context ~domain ?authentication sender recipients in
   run impl rdwr flow m0 >>= fun () ->
   (* assert that context is empty. *)
+  let mail = dot impl mail in
   let rec go = function
-    | Some (buf, off, len) ->
-        if len >= 1 && buf.[off] = '.'
-        then
-          rdwr.wr flow "." 0 1 >>- fun () ->
-          rdwr.wr flow buf off len >>- mail >>- go
-        else rdwr.wr flow buf off len >>- mail >>- go
+    | Some (buf, off, len) -> rdwr.wr flow buf off len >>- mail >>- go
     | None -> return () in
   Log.debug (fun m -> m "Start to send email") ;
   mail () >>- go >>- fun () ->
