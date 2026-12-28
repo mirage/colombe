@@ -54,6 +54,7 @@ val submit :
   ?cfg:Tls.Config.client ->
   ?authenticator:X509.Authenticator.t ->
   ?authentication:Sendmail.authentication ->
+  ?timeout:int ->
   Colombe.Reverse_path.t ->
   Colombe.Forward_path.t list ->
   (string * int * int) Flux.stream ->
@@ -70,6 +71,7 @@ val sendmail :
   ?cfg:Tls.Config.client ->
   ?authenticator:X509.Authenticator.t ->
   ?authentication:Sendmail.authentication ->
+  ?timeout:int ->
   Colombe.Reverse_path.t ->
   Colombe.Forward_path.t list ->
   (string * int * int) Flux.stream ->
@@ -91,6 +93,7 @@ val many :
   ?cfg:Tls.Config.client ->
   ?authenticator:X509.Authenticator.t ->
   ?authentication:Sendmail.authentication ->
+  ?timeout:int ->
   (Colombe.Reverse_path.t * Colombe.Forward_path.t) list ->
   (string * int * int) Flux.stream Seq.t ->
   (tx list, [ `Msg of string | Sendmail_with_starttls.error ]) result
