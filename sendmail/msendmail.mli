@@ -8,12 +8,12 @@
     the {!val:miou} value).
 
     Furthermore, this implementation exposes the implementation of two
-    protocols: {!val:tcp} and {!val:tls} (using [mnet] and [mnet.tls]). This
+    protocols: {!val:tcp} and {!val:tls} (using [mnet] and [mnet-tls]). This
     allows an email to be sent from a TCP/IP connection or from an already
     established TLS connection (i.e. one where the handshake has already taken
     place).
 
-    Finally, like the other derivatives, msendmail offers three ways to send
+    Finally, like the other derivatives, [msendmail] offers three ways to send
     emails:
     + the most common method using {!val:sendmail}, which involves initiating
       communication via a TCP/IP connection using [STARTTLS] and simply
@@ -23,7 +23,14 @@
       require authentication). Basically, this is when you wish to send an email
       under a specific authority such as Gmail.
     + a way to send {!val:many} emails (like {!val:sendmail}) using a single
-      TCP/IP and a [STARTTLS] connection. *)
+      TCP/IP and a [STARTTLS] connection.
+
+    By default, the connection between us and the peer is maintained for a
+    maximum of 5 minutes (see the [timeout] parameter in nanoseconds). If no
+    data is exchanged during this time, the connection is terminated. This means
+    that it is {b not} the entire transaction that must be completed within 5
+    minutes, but rather that the peers must continue to exchange bytes within
+    the permitted 5-minute window. *)
 
 module Miou_scheduler : sig
   type t
