@@ -1,8 +1,44 @@
+let src = Logs.Src.create "msendmail"
+
+module Log = (val Logs.src_log src : Logs.LOG)
 open Colombe
 
 module Miou_scheduler = Sigs.Make (struct
   type 'a t = 'a
 end)
+
+exception Timeout
+
+let within ~timeout fn =
+  let prm0 =
+    Miou.async @@ fun () ->
+    Mkernel.sleep timeout ;
+    raise Timeout in
+  let prm1 = Miou.async fn in
+  match Miou.await_first [ prm0; prm1 ] with
+  | Ok value -> Some value
+  | Error Timeout -> None
+  | Error exn -> raise exn
+
+let _5m = 300_000_000_000
+
+let with_timeout ?(timeout = _5m) { Colombe.Sigs.rd; wr } =
+  let expired = ref false in
+  let protect ~default fn =
+    if not !expired
+    then (
+      match within ~timeout fn with
+      | Some value -> value
+      | None ->
+          expired := true ;
+          Log.warn (fun m -> m "The SMTP server does not respond, give up") ;
+          default)
+    else default in
+  let default = Miou_scheduler.inj `End in
+  let rd flow buf off len = protect ~default @@ fun () -> rd flow buf off len in
+  let default = Miou_scheduler.inj () in
+  let wr flow str off len = protect ~default @@ fun () -> wr flow str off len in
+  { Colombe.Sigs.rd; wr }
 
 let miou =
   let open Miou_scheduler in
@@ -97,7 +133,7 @@ let pp_error ppf = function
 
 let submit ?encoder ?decoder ?queue he ~destination:dst ?port ~domain
     ?cfg:user's_tls_config ?authenticator:user's_authenticator ?authentication
-    sender recipients stream =
+    ?timeout sender recipients stream =
   let ports = match port with None -> [ 465; 587 ] | Some port -> [ port ] in
   let into, bqueue = Flux.Sink.bqueue ~size:0x7ff in
   let* tls_cfg = tls_config user's_tls_config user's_authenticator in
@@ -126,8 +162,10 @@ let submit ?encoder ?decoder ?queue he ~destination:dst ?port ~domain
         let dispenser = Seq.to_dispenser seq in
         let dispenser = Fun.compose Miou_scheduler.inj dispenser in
         let result =
-          Sendmail_with_starttls.sendmail miou tcp (flow_of_fd flow) ctx cfg
-            ?authentication ~domain sender recipients dispenser
+          Sendmail_with_starttls.sendmail miou
+            (with_timeout ?timeout tcp)
+            (flow_of_fd flow) ctx cfg ?authentication ~domain sender recipients
+            dispenser
           |> Miou_scheduler.prj
           |> open_sendmail_with_starttls_error
           |> open_error in
@@ -173,8 +211,9 @@ let submit ?encoder ?decoder ?queue he ~destination:dst ?port ~domain
         let dispenser = Seq.to_dispenser seq in
         let dispenser = Fun.compose Miou_scheduler.inj dispenser in
         let result =
-          Sendmail.sendmail miou tls flow' ctx ~domain ?authentication sender
-            recipients dispenser
+          Sendmail.sendmail miou
+            (with_timeout ?timeout tls)
+            flow' ctx ~domain ?authentication sender recipients dispenser
           |> Miou_scheduler.prj
           |> open_sendmail_error
           |> Result.map_error (fun err -> (err :> error))
@@ -216,7 +255,7 @@ type tx =
 
 let many ?encoder ?decoder ?queue he ~destination:dst ?(port = 25) ~domain
     ?cfg:user's_tls_config ?authenticator:user's_authenticator ?authentication
-    txs seq =
+    ?timeout txs seq =
   let* tls_cfg = tls_config user's_tls_config user's_authenticator in
   let kind = Mnet.TCP.direct in
   let* _, flow =
@@ -250,8 +289,9 @@ let many ?encoder ?decoder ?queue he ~destination:dst ?(port = 25) ~domain
   let seq = Seq.map fn seq in
   (* NOTE(dinosaure): should we let the user to decide how many seconds we should wait? *)
   let result =
-    Sendmail_with_starttls.many miou tcp (flow_of_fd flow) ctx tls_cfg
-      ?authentication ~domain txs seq
+    Sendmail_with_starttls.many miou
+      (with_timeout ?timeout tcp)
+      (flow_of_fd flow) ctx tls_cfg ?authentication ~domain txs seq
     |> Miou_scheduler.prj
     |> open_sendmail_with_starttls_error in
   terminate orphans ;
@@ -260,7 +300,7 @@ let many ?encoder ?decoder ?queue he ~destination:dst ?(port = 25) ~domain
 
 let sendmail ?encoder ?decoder ?queue he ~destination:dst ?(port = 25) ~domain
     ?cfg:user's_tls_config ?authenticator:user's_authenticator ?authentication
-    sender recipients stream =
+    ?timeout sender recipients stream =
   let into, bqueue = Flux.Sink.bqueue ~size:0x7ff in
   let* tls_cfg = tls_config user's_tls_config user's_authenticator in
   let kind = Mnet.TCP.direct in
@@ -290,8 +330,10 @@ let sendmail ?encoder ?decoder ?queue he ~destination:dst ?(port = 25) ~domain
     let dispenser = Seq.to_dispenser seq in
     let dispenser = Fun.compose Miou_scheduler.inj dispenser in
     let result =
-      Sendmail_with_starttls.sendmail miou tcp (flow_of_fd flow) ctx tls_cfg
-        ?authentication ~domain sender recipients dispenser
+      Sendmail_with_starttls.sendmail miou
+        (with_timeout ?timeout tcp)
+        (flow_of_fd flow) ctx tls_cfg ?authentication ~domain sender recipients
+        dispenser
       |> Miou_scheduler.prj
       |> open_sendmail_with_starttls_error in
     Miou.Ownership.release resource ;
