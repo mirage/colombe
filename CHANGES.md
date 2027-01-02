@@ -1,3 +1,20 @@
+### v0.14.0 2027-01-02 Paris (France)
+
+- Be case-insensitive for SMTP verb (@dinosaure, #95)
+- Protect our `msendmail` supports with mnet's exceptions (@dinosaure, #96)
+- Don't try to QUIT when we send many emails and fail for one transaction
+  (@dinosaure, #97)
+- Fix the dot repetition (and how we escape it) when we transfer an email
+  (@dinosaure, #98)
+
+  This PR fixes a long issue about what the mail stream should produce. Before
+  this PR, it was a mandatory to emit the mail line per line. Now, we don't
+  need such restrictive way to transfert the mail and we still be able to
+  escape the special dot character.
+
+- Add a timeout when we would like to communicate to a peer. After 5m (default),
+  we close the connection (@dinosaure, #99)
+
 ### v0.13.1 2026-10-06 Paris (France)
 
 - Upgrade to `mnet.0.0.7` (@dinosaure, #93)
